@@ -85,6 +85,13 @@ scripts/api-check.js        Automatic test of every endpoint from the terminal
 | POST | /api/products | Create a product | Admin (JWT or OAuth2 token) |
 | PUT | /api/products/:id | Update a product (send the fields to change) | Admin (JWT or OAuth2 token) |
 | DELETE | /api/products/:id | Delete a product | Admin (JWT or OAuth2 token) |
+| POST | /api/upload | Upload a product photo (JSON `{ "data": "data:image/png;base64,..." }`, PNG, JPEG or WebP, 2 MB max). Returns `{ data: { url: "/uploads/<file>" } }` | Admin (JWT or OAuth2 token) |
+| GET / POST | /api/products/:id/reviews | Read reviews / add or replace your review | Public / logged in |
+| DELETE | /api/reviews/:id | Delete a review | Admin |
+| POST | /api/orders | Place an order (cash on delivery) | Logged in |
+| GET | /api/orders/mine | My orders | Logged in |
+| GET | /api/orders | All orders | Admin |
+| PATCH | /api/orders/:id | Change the order status | Admin |
 
 Status codes used: 200, 201, 400 (invalid input or invalid id), 401 (missing/invalid token or wrong credentials), 403 (valid token but not an admin), 404 (not found), 409 (email already used), 429 (rate limit), 500.
 
@@ -131,8 +138,8 @@ Click **Get New Access Token**, sign in with GitHub, then **Use Token**. Postman
 
 | Scope | Limit |
 |---|---|
-| All `/api` routes | 100 requests per 15 minutes per IP |
-| `POST /api/auth/login` | 5 requests per 15 minutes per IP |
+| All `/api` routes | 600 requests per 15 minutes per IP |
+| `POST /api/auth/login` | 5 failed requests per 15 minutes per IP |
 
 When exceeded the API answers `429 Too Many Requests` with a JSON message. (Counters are kept in memory: restarting the server resets them.)
 
@@ -183,6 +190,10 @@ Generate a secret: `node -e "console.log(require('crypto').randomBytes(48).toStr
 **Security:** `.env` is listed in `.gitignore` and is never committed. Only `.env.example` (with placeholders) is in the repository.
 
 ## CORS / React integration
+
+The product photos used by the mobile application are served by the API from the `public/products/` folder at `/products/<file>`.
+
+Photos uploaded by the admin are saved in the `uploads/` folder of the backend (ignored by Git) and served by the API at `/uploads/<file>`. The product keeps only that path in its `imageUrl` field.
 
 CORS allows the React development origin set in `CLIENT_ORIGIN` (Vite default `http://localhost:5173`). The React app can load products with `fetch("http://localhost:3000/api/products")` and read the array in `response.data`.
 

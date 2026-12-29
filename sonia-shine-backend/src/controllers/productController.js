@@ -1,5 +1,7 @@
 const Product = require("../models/Product");
 
+const Review = require("../models/Review");
+
 const ID_RE = /^[0-9a-fA-F]{24}$/;
 const FIELDS = ["name", "description", "price", "category", "imageUrl", "stock"];
 
@@ -17,6 +19,19 @@ const badId = (res) =>
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+// Adds the average rating and the number of reviews to each product.
+const withRatings = async (products) => {
+  const stats = await Review.aggregate([
+    { $match: { product: { $in: products.map((p) => p._id) } } },
+    { $group: { _id: "$product", avg: { $avg: "$rating" }, count: { $sum: 1 } } },
+  ]);
+  const byId = new Map(stats.map((s) => [String(s._id), s]));
+  return products.map((p) => {
+    const s = byId.get(p.id);
+    return { ...p.toJSON(), rating: s ? Math.round(s.avg * 10) / 10 : 0, reviewCount: s ? s.count : 0 };
+  });
+};
+
 // GET /api/products   (optional: ?category=Rings&search=gold)
 exports.getProducts = async (req, res, next) => {
   try {
@@ -28,7 +43,7 @@ exports.getProducts = async (req, res, next) => {
       filter.name = { $regex: escapeRegex(req.query.search.trim()), $options: "i" };
     }
     const products = await Product.find(filter).sort({ createdAt: 1, _id: 1 });
-    res.status(200).json({ success: true, count: products.length, data: products });
+    res.status(200).json({ success: true, count: products.length, data: await withRatings(products) });
   } catch (err) {
     next(err);
   }
@@ -40,7 +55,7 @@ exports.getProductById = async (req, res, next) => {
     if (!ID_RE.test(req.params.id)) return badId(res);
     const product = await Product.findById(req.params.id);
     if (!product) return res.status(404).json({ success: false, message: "Product not found" });
-    res.status(200).json({ success: true, data: product });
+    res.status(200).json({ success: true, data: (await withRatings([product]))[0] });
   } catch (err) {
     next(err);
   }
@@ -87,6 +102,7 @@ exports.deleteProduct = async (req, res, next) => {
     if (!ID_RE.test(req.params.id)) return badId(res);
     const product = await Product.findByIdAndDelete(req.params.id);
     if (!product) return res.status(404).json({ success: false, message: "Product not found" });
+    await Review.deleteMany({ product: product._id });
     res.status(200).json({ success: true, message: "Product deleted", data: product });
   } catch (err) {
     next(err);
